@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fiber-pulse-simulator"
+dynamic = ["version"]
+description = "Construction kit that simulates and animates pulses in pulsed fiber lasers with semiconductor amplifiers, couplers and fiber Bragg gratings."
+readme = "README.md"
+license = "PolyForm-Noncommercial-1.0.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+authors = [{ name = "Fiber Pulse Simulator contributors" }]
+keywords = ["fiber laser", "fiber bragg grating", "FBG", "semiconductor optical amplifier", "dispersion", "simulation", "photonics", "teaching"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Education",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Scientific/Engineering :: Physics",
+]
+dependencies = ["numpy>=1.26", "scipy>=1.11", "PySide6>=6.6", "pyqtgraph>=0.13.7"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "pytest-qt>=4.4", "ruff>=0.6"]
+
+[project.scripts]
+pulssim = "pulssim.__main__:main"
+
+[project.urls]
+Source = "https://github.com/SamOne25/fiber-pulse-simulator"
+Issues = "https://github.com/SamOne25/fiber-pulse-simulator/issues"
+
+[tool.setuptools]
+packages = ["pulssim"]
+
+[tool.setuptools.dynamic]
+version = { attr = "pulssim.__version__" }
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+qt_api = "pyside6"
+
+[tool.ruff]
+line-length = 100

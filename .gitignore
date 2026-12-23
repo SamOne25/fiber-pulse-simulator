@@ -1,0 +1,16 @@
+__pycache__/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+# values, setups and parts of this computer
+local_setup.json
+my_setups/
+my_parts.json
+# older page with a fixed setup, not part of the published program
+pulssim/lab_view.py
+pulssim/lab_tips.py
+pulssim/train.py
+tests/test_lab_view.py
