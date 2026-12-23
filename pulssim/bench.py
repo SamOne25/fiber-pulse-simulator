@@ -1747,13 +1747,14 @@ GENERATORS = ("Keysight 33500B",)
 
 # --------------------------------------------------------------------------- templates
 TEMPLATES = {
-    "linear": "Linear laser with FBG array",
-    "linear_mirror": "Linear laser with two mirrors",
+    "linear_fbg": "Linear laser between two gratings",
     "ring_array": "Ring laser with FBG array",
     "ring_filter": "Ring laser with filter",
     "pulse": "One pulse through a fiber",
     "empty": "Empty bench",
 }
+REFERENCE = "linear"
+"""Not in the list: the setup of ``model.py``, to compare both calculations with each other."""
 
 
 def template(name: str, p: SimParams | None = None) -> Bench:
@@ -1763,7 +1764,7 @@ def template(name: str, p: SimParams | None = None) -> Bench:
         ValueError: If there is no such template.
     """
     p = p or SimParams()
-    if name not in TEMPLATES:
+    if name not in TEMPLATES and name != REFERENCE:
         raise ValueError(f"unknown template {name!r}")
     level_ma = (p.ch2_v - DIODE_V) / (p.resistor_ohm + DIODE_OHM) * 1e3
     given = {
@@ -1820,7 +1821,28 @@ def template(name: str, p: SimParams | None = None) -> Bench:
         f1, spool = fiber(140, 100, 5.0), b.add("spool", 330, 100, **line)
         f2, diode = fiber(540, 100, 5.0), b.add("photodiode", 730, 100)
         b.chain((src, "b"), (f1, "a", "b"), (spool, "a", "b"), (f2, "a", "b"), (diode, "a"))
-    elif name.startswith("linear"):
+    elif name == "linear_fbg":
+        # the laser light leaves through the second grating, which reflects only a part
+        lam = float(p.lambdas[p.resonant_index])
+        back = b.add("fbg", 0, 100, wavelength_nm=lam, reflectivity=99.0, width_nm=0.2)
+        boa = b.add("boa", 130, 100, **boa_values)
+        spool = b.add("spool", 450, 100, **line)
+        front = b.add("fbg", 640, 100, wavelength_nm=lam, reflectivity=30.0, width_nm=0.1)
+        iso = b.add("isolator", 770, 100)
+        half = b.add("coupler", 880, 100, ratio=50.0, loss_db=0.3, name="50/50")
+        diode = b.add("photodiode", 1030, 40, coax_m=p.coax_m)
+        osa = b.add("osa", 1030, 160, rbw_nm=p.osa_rbw_nm)
+        b.chain(
+            (back, "b"),
+            (boa, "a", "b"),
+            (spool, "a", "b"),
+            (front, "a", "b"),
+            (iso, "a", "b"),
+            (half, "1", "3"),
+            (diode, "a"),
+        )
+        b.connect((half.id, "4"), (osa.id, "a"))
+    elif name == REFERENCE:
         mirror = b.add(
             "mirror",
             0,
@@ -1844,18 +1866,9 @@ def template(name: str, p: SimParams | None = None) -> Bench:
         )
         c5, spool = loss(970, 80), b.add("spool", 1030, 80, **line)
         c4 = loss(1210, 80, p.connector_db + p.array_loss_db)
-        if name == "linear":
-            end = b.add(
-                "array",
-                1280,
-                80,
-                wavelengths_nm=waves,
-                spacing_cm=p.spacing_m * 100,
-                **grating,
-            )
-        else:
-            far = p.end_mirror_reflectivity * 100
-            end = b.add("mirror", 1280, 80, reflectivity=far, length=0.0, **glass)
+        end = b.add(
+            "array", 1280, 80, wavelengths_nm=waves, spacing_cm=p.spacing_m * 100, **grating
+        )
         b.chain(
             (mirror, "a"),
             (c1, "a", "b"),

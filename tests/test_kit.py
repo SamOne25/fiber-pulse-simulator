@@ -10,7 +10,7 @@ from typing import Any
 import numpy as np
 import pytest
 
-from pulssim.bench import DIRECT_OHM, Bench, Network, drive_volts, run_bench, template
+from pulssim.bench import DIRECT_OHM, TEMPLATES, Bench, Network, drive_volts, run_bench, template
 from pulssim.model import DIODE_OHM, DIODE_V, SimParams, simulate
 
 P = SimParams(line_km=25.0, segments=1)
@@ -239,3 +239,18 @@ def test_own_setups_are_templates(
     view._fill_templates()
     view._template_chosen(view.templates.findText("Mine"))
     assert "filter1" in view.bench.parts
+
+
+def test_laser_between_two_gratings() -> None:
+    b = template("linear_fbg", P)
+    r = run_bench(b)
+    way = 1e9 / r.period_ns
+    arms = P.line_km * 1e3 + P.boa_left_m + P.boa_right_m
+    assert way == pytest.approx(299792458.0 / (2 * P.n_g * arms), rel=1e-3)
+    _t, power = r.signal("photodiode1", r.shots - 1)
+    first = r.signal("photodiode1", 0)[1]
+    assert np.nanmax(power) > 10 * np.nanmax(first)  # it lases
+
+
+def test_reference_setup_is_not_offered() -> None:
+    assert "linear" not in TEMPLATES and all(template(name, P).generator for name in TEMPLATES)

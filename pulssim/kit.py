@@ -2575,7 +2575,7 @@ class KitView(QWidget):
                 return Bench.from_dict(json.loads(self.path.read_text(encoding="utf-8")))
             except (OSError, ValueError) as exc:
                 log.warning("The stored setup cannot be read: %s", exc)
-        return template("linear", local_setup().params)
+        return template("linear_fbg", local_setup().params)
 
     def save(self) -> None:
         """Store the setup for the next start."""

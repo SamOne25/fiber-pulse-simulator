@@ -59,6 +59,8 @@ wavelength wins. It is a private project of the author, not an official product 
 
 ![A ring laser with a band-pass filter and the spectrum on the OSA](docs/images/ring.png)
 
+![A linear laser between two gratings; the light leaves through the right one](docs/images/linear.png)
+
 ### Watch the light
 
 - **Follow** one or several wavelengths round the loop, with the real length of the pulse, the time since the
