@@ -49,11 +49,13 @@ LANE = 2.4
 """Distance of two lanes (every pulse is at most 1 high, in both directions)."""
 
 
-def pen(color: str, width: float = 1.5, dashed: bool = False) -> Any:
+def pen(color: str, width: float = 1.5, dashed: bool = False, dotted: bool = False) -> Any:
     """Pen of a curve."""
     p = pg.mkPen(color=color, width=width)
     if dashed:
         p.setStyle(Qt.PenStyle.DashLine)
+    if dotted:
+        p.setStyle(Qt.PenStyle.DotLine)
     return p
 
 

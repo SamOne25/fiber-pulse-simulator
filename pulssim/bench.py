@@ -100,7 +100,8 @@ _RETURN = Param(
     5,
     "dB",
     "Light thrown back at the entrance; 0 = none. Typical: polished connector (PC) 45, angled (APC) "
-    "60, coupler 55, open flat fiber end 14.7. Not measured in this setup.",
+    "60, coupler 55, open flat fiber end 14.7. In percent: 30 dB = 0.1 %, 20 dB = 1 %, 10 dB = 10 %. "
+    "The page Simulate measurement compares a scan with and without it.",
 )
 _GLASS = (
     Param(
@@ -778,6 +779,11 @@ class Loop(NamedTuple):
     """Passes through a BOA per round trip."""
 
 
+def _gain_db(boa: Part) -> float:
+    """Gain of a BOA for weak light."""
+    return float(boa["gain_db"]) + float(boa["gain_offset_db"])
+
+
 def _db(x: float) -> float:
     return float(10 ** (-x / 10))
 
@@ -923,6 +929,17 @@ class Network:
         zero = np.zeros(self.lam.size)
         return [(port, np.ones(self.lam.size) * _db(back), zero, zero)]
 
+    def _passed(self, part: Part, port: str) -> list[tuple[str, Array, Array, Array]]:
+        """Like :meth:`scatter`, but no more light than the reflection at the entrance leaves."""
+        ways = self.scatter(part, port)
+        back = float(part.values.get("return_db", 0.0))
+        if back <= 0 or not ways:
+            return ways
+        through = np.asarray(sum(w[1] for w in ways))
+        # the loss of a connector contains its reflection
+        left = np.minimum(1.0, (1 - _db(back)) / np.maximum(through, 1e-12))
+        return [(exit_, g * left, d, s) for exit_, g, d, s in ways]
+
     def _search(self) -> None:
         """Follow the light from every output, strongest ways first."""
         self.arrivals: list[Way] = []
@@ -961,7 +978,7 @@ class Network:
                     self.others.append(way)
                 if entrance not in table:
                     table[entrance] = [
-                        *((False, *x) for x in self.scatter(part, entrance[1])),
+                        *((False, *x) for x in self._passed(part, entrance[1])),
                         *((True, *x) for x in self.stray(part, entrance[1])),
                     ]
                 for back, exit_, g, d, s in table[entrance]:
@@ -1000,6 +1017,28 @@ class Network:
                 if node not in seen:
                     seen.add(node)
                     todo += graph[node]
+        return self._stray_feedback()
+
+    def _stray_feedback(self) -> bool:
+        """Whether reflections close a loop in which light beside the lines is amplified."""
+        if not any(w.stray for w in self.arrivals):
+            return False
+        nodes = [(p.id, side) for p in self.boas for side in "ab"]
+        place = {node: i for i, node in enumerate(nodes)}
+        small = {p.id: _gain_db(p) for p in self.boas}
+        step = np.full((len(nodes), len(nodes)), -np.inf)
+        for w in self.arrivals:
+            top = float(w.gain[self.n_lines :].max())
+            if top <= 0 or w.source not in place or w.target[0] not in small:
+                continue
+            i = place[w.source]
+            j = place[w.target[0], "b" if w.target[1] == "a" else "a"]
+            step[i, j] = max(step[i, j], 10 * math.log10(top) + small[w.target[0]])
+        whole = step
+        for _ in nodes:
+            if np.diag(whole).max() > 0:
+                return True
+            whole = (whole[:, :, None] + step[None, :, :]).max(axis=1)
         return False
 
     def _find_loops(self) -> list[Loop]:

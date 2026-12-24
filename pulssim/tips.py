@@ -360,6 +360,17 @@ TIPS: dict[str, Tip] = {
         "There is no waiting time of an OSA and no noise. The function generator on the bench keeps "
         "its frequency.",
     ),
+    "scan_mirror": Tip(
+        "Compare the scan with and without light thrown back at one part",
+        "To find out whether a connector causes wrong lines in a measurement. The scan runs twice. "
+        "Dashed = without the reflection, dotted lines = where each wavelength would be resonant "
+        "over the reflection. The setup on the bench does not change.",
+    ),
+    "scan_share": Tip(
+        "Share of the light that is thrown back",
+        "Typical: angled connector (APC) 0.0001 %, polished connector (PC) 0.003 %, open flat fiber "
+        "end or a gap 3.4 %. Dirty or damaged connectors are in between.",
+    ),
     "scan_use": Tip("Set the function generator to the frequency of the orange line"),
     "slider": Tip(
         "Time after the BOA was switched on",

@@ -106,6 +106,7 @@ from pulssim.follow import Follower, Leg, MarkerItem, distance_text
 from pulssim.layers import MODES, draw_layers, lasing, wanted
 from pulssim.local import local_setup
 from pulssim.magnifier import Magnifier
+from pulssim.measure import reflectors
 from pulssim.measure_page import MeasurePage
 from pulssim.model import C0, Array, SimParams, pulse_width, read_driver_pulse
 from pulssim.otdr import OtdrTrace, read_otdr
@@ -1000,6 +1001,8 @@ class Canvas(QGraphicsView):
     """Part under the mouse, "scope" for the oscilloscope, "" for nothing."""
     model_chosen = Signal(object, str)
     focus_chosen = Signal(str, str)
+    reflection_chosen = Signal(str)
+    """The reflection of this part shall be tested in a scan."""
     cables_chosen = Signal(object)
     channel_switched = Signal(str, bool)
 
@@ -1434,6 +1437,11 @@ class Canvas(QGraphicsView):
             self._add_focus(menu, item.part)
             if item.part.kind == "osa":
                 self._add_osa_choice(menu, item.part)
+            if "return_db" in item.part.values:
+                part_id = item.part.id
+                menu.addAction(
+                    "Test its reflection in a scan", lambda: self.reflection_chosen.emit(part_id)
+                )
             menu.addAction("Swap sides", self.flip_selected)
             menu.addAction("Usual size", self.usual_size)
             parts = [i.part for i in self._scene.selectedItems() if isinstance(i, PartItem)]
@@ -1683,6 +1691,7 @@ class KitView(QWidget):
         self.canvas.chosen.connect(self._select)
         self.canvas.model_chosen.connect(self.use_model)
         self.canvas.focus_chosen.connect(self.set_focus)
+        self.canvas.reflection_chosen.connect(self._test_reflection)
         self.canvas.cables_chosen.connect(self._cables_chosen)
         split = QSplitter(Qt.Orientation.Horizontal)
         split.addWidget(self._build_left())
@@ -3050,6 +3059,7 @@ class KitView(QWidget):
                     box.add_item(names[p.id], p.id)
             box.setCurrentIndex(max(box.find(shown), 0))
             box.blockSignals(False)
+        self.measure.set_reflectors(reflectors(self.bench))
         self.measure.set_detectors(
             [
                 (p.id, names[p.id])
@@ -4192,6 +4202,11 @@ class KitView(QWidget):
             return exact[2]
         near = self._place if int(self._place) == i else float(i)
         return float(np.interp(near, np.arange(self.times.size), self.times))
+
+    def _test_reflection(self, part_id: str) -> None:
+        """Open the scan with this part chosen for the reflection test."""
+        self.plots.setCurrentWidget(self.measure)
+        self.measure.test_reflection(part_id)
 
     def _use_frequency(self, hertz: float) -> None:
         """Set the function generator to a frequency of the simulated scan."""

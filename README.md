@@ -84,6 +84,9 @@ are also written at the amplifier and at the photodiodes.
 A frequency scan around the resonances of all gratings. Move the mouse over the curve to see the spectrum and the
 photodiode pulse at that frequency, coloured by wavelength.
 
+*Test a reflection at* compares the scan with and without light thrown back at one connector or coupler. It shows
+where a bad connector would let the wrong wavelength win.
+
 ![Frequency scan with spectrum and photodiode pulse](docs/images/scan.png)
 
 ### Reflections and harmonics

@@ -15,7 +15,15 @@ from pulssim.catalog import DEVICES
 from pulssim.focus import FAST_PICTURES, SLOW_PICTURES, next_moment, visits
 from pulssim.follow import TRACK_PX, time_text
 from pulssim.layers import lasing, wanted
-from pulssim.measure import frequency_scan, scan_range
+from pulssim.measure import (
+    Scan,
+    changes,
+    echoes,
+    frequency_scan,
+    reflectors,
+    scan_range,
+    with_reflection,
+)
 from pulssim.model import SimParams
 from pulssim.power import inner_port, kerr_warning, part_ways, port_power, pulse_numbers
 from pulssim.reels import CONNECTOR_DB, add_reel, join, reels_of, split
@@ -1072,3 +1080,72 @@ def test_kerr_warning_is_shown(qtbot: Any, tmp_path: Path, monkeypatch: pytest.M
     view = make_view(qtbot, tmp_path, monkeypatch)
     assert kerr_warning(view.result)
     assert "Kerr effect" in view.notes.text()
+
+
+def test_reflection_gives_a_second_resonance() -> None:
+    b = template("linear", P)
+    names = dict(reflectors(b))
+    assert "BOA" in names["loss1"] and "Mirror" in names["loss1"]
+    assert with_reflection(b, "loss1", 0.0).parts["loss1"].values["return_db"] == 0.0
+    found = echoes(b, "loss1", 0.034)
+    # the connector is 1 m in front of the mirror: there and back 9.8 ns
+    way = 2 * float(b.parts["mirror1"]["length"]) * 1.468 / 0.299792458
+    assert found[0].later_ns == pytest.approx(-way, abs=0.1)
+    mirror = 10 * np.log10(P.mirror_reflectivity) - 2 * P.connector_db
+    assert found[0].weaker_db == pytest.approx(14.7 + mirror, abs=0.3)
+    loop = Network(b).best_loop(1550.0)
+    assert loop is not None
+    assert found[0].frequency_hz[1] == pytest.approx(1e9 / (loop.round_trip_ns - way), rel=1e-6)
+
+
+def test_reflection_takes_light_from_the_way() -> None:
+    net = Network(with_reflection(template("linear", P), "loss1", 0.5))
+    part = net.bench.parts["loss1"]
+    assert net._passed(part, "a")[0][1][0] == pytest.approx(0.5)
+    part.values["return_db"] = 45.0  # already contained in the loss
+    assert net._passed(part, "a")[0][1][0] == pytest.approx(10**-0.03)
+
+
+def test_reflection_behind_the_line_lets_all_light_circulate() -> None:
+    b = template("linear", P)
+    assert not Network(b).broad
+    assert Network(with_reflection(b, "loss5", 0.1)).broad
+    assert not Network(with_reflection(b, "loss1", 0.1)).broad  # no partner on the other side
+
+
+def test_changes_between_two_scans() -> None:
+    f = np.arange(5.0)
+
+    def scan(best: list[int]) -> Scan:
+        power = np.full((5, 3), 1e-9)
+        power[np.arange(5), best] = 1e-5
+        zero = np.zeros((5, 1))
+        return Scan("osa1", f, np.array([1545.0, 1550.0]), power, f, f[:1], zero, [], [])
+
+    assert changes(scan([0] * 5), scan([0] * 5)) == []
+    found = changes(scan([0, 0, 0, 1, 1]), scan([0, 1, 1, 1, 1]))
+    assert len(found) == 1 and (found[0].first_hz, found[0].last_hz) == (1.0, 2.0)
+    assert (found[0].before_nm, found[0].after_nm) == (1545.0, 1550.0)
+    assert found[0].stronger_db == pytest.approx(40.0)
+
+
+def test_reflection_test_on_the_page(
+    qtbot: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    view = make_view(qtbot, tmp_path, monkeypatch)
+    page = view.measure
+    menu = view.canvas.menu_for(view.canvas.items_of["loss1"])
+    next(a for a in menu.actions() if a.text().startswith("Test its")).trigger()
+    assert view.plots.currentWidget() is page and page.mirror.currentData() == "loss1"
+    assert page.share_db.text() == "= 14.7 dB return loss"
+    page.points.setValue(7)
+    page.rounds.setValue(3)
+    page.run()
+    qtbot.waitUntil(lambda: not page.running, timeout=30000)
+    assert page.without is not None and page.scan.frequency_hz.size == 7
+    assert "9.8 ns earlier" in page.verdict.text() and page.verdict.isVisible()
+    assert view.bench.parts["loss1"].values["return_db"] == 0.0
+    page.mirror.setCurrentIndex(0)
+    page.run()
+    qtbot.waitUntil(lambda: not page.running, timeout=30000)
+    assert page.without is None and not page.verdict.isVisible()

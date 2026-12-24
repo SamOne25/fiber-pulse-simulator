@@ -60,6 +60,11 @@ Zeichnung eine Warnung zum Kerr-Effekt.
   (Annahme). *Split into single reels* macht es rückgängig.
 - **Simulate measurement**: schneller Frequenzscan ohne Lesezeit des OSA. Die Maus über der Leistungskurve zeigt
   Spektrum und Fotodiodenpuls bei dieser Frequenz, ein Klick hält sie fest.
+- **Reflexion testen**: Auf der Seite *Simulate measurement* unter *Test a reflection at* ein Bauteil wählen, zum
+  Beispiel den Konnektor zwischen Spiegel und BOA, und die Reflexion in Prozent eintippen (oder Rechtsklick auf den
+  Konnektor, *Test its reflection in a scan*). Der Scan läuft einmal ohne und einmal mit Reflexion. Gestrichelt = ohne,
+  gepunktete Linien = Resonanzen über die Reflexion. Daneben steht, wo dadurch eine andere Linie gewinnt. Der Aufbau
+  selbst bleibt unverändert; dauerhaft stellt man die Reflexion mit *Return loss* am Bauteil ein.
 - **Temperatur**: *Room temperature* beim Funktionsgenerator für alles, *Warmer by* bei jeder Faser und
   jedem Gitter einzeln. Typische Werte: 7 ppm/K Laufzeit, etwa 10 pm/K beim Gitter.
 - **Pulse power**: Spitzenleistung, Dauer (FWHM), Energie und mittlere Leistung des ganzen Pulses an jeder Verbindung,

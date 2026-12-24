@@ -103,6 +103,11 @@ Power envelopes P(t) per grating wavelength plus one channel for the remaining A
   values, not measured. Attenuation, dispersion and the BOA do not change.
 - **Frequency scan**: an independent simulation for every frequency, evaluated at the last drive pulse.
   A real sweep keeps the light of the frequency before; this and noise are not included.
+- **Reflection test**: the scan runs with and without the light thrown back at one part. The light over the
+  reflection takes another time, so every wavelength gets a second, weaker resonance. Shown are the difference in time
+  and strength against the usual way. "The strongest line changes" = another wavelength is the strongest and
+  gained 3 dB or more. Powers are added, there is no interference between the reflection and the mirror. What a
+  part reflects is taken from the light that it lets through.
 - **Power at a port**: peak and energy per period of the light on each wavelength; mean power = energy
   divided by the period. "Other ASE" is all light outside the followed wavelengths.
 - **Reels**: a connector that is added automatically has 0.3 dB (assumption).
