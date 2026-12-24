@@ -21,6 +21,7 @@ from typing import Any, NamedTuple
 import numpy as np
 import numpy.typing as npt
 from scipy.ndimage import gaussian_filter1d
+from scipy.special import ndtri
 
 from pulssim.model import (
     C0,
@@ -762,7 +763,7 @@ class Way(NamedTuple):
     gain: Array
     delay: Array
     smear: Array
-    """Delay between the edges of the width of a channel (dispersion)."""
+    """Delay between the edges of the width of a channel; negative dispersion takes it back."""
     stray: bool = False
     """The light was thrown back by the surface of a connector or another part on its way."""
 
@@ -832,6 +833,11 @@ class Network:
         self.width = np.append(self.line_width, np.full(bins, edges[1] - edges[0]))
         self.n_lines = self.lines.size
 
+    @property
+    def gaussian(self) -> npt.NDArray[np.bool_]:
+        """Channels with a Gaussian line; the bins and a wavelength without a part are flat."""
+        return np.append(self.narrow, np.zeros(self.lam.size - self.n_lines, dtype=bool))
+
     def _band(self, centre: float, fwhm: float) -> Array:
         """Gaussian band for every channel (mean over the width of a bin)."""
         x = np.linspace(-0.5, 0.5, 41)
@@ -869,7 +875,7 @@ class Network:
             slope = float(part["slope"])
             extra = (float(part["dispersion"]) * d + slope * d**2 / 2) * km * 1e-3
             delay = part.length_m * part.n_g / C0 * 1e9 + extra
-            smear = np.abs(float(part["dispersion"]) + slope * d) * self.width * km * 1e-3
+            smear = (float(part["dispersion"]) + slope * d) * self.width * km * 1e-3
             return [(other, one * _db(loss), delay, smear)]
         if kind == "loss":
             return [(other, one * _db(part["loss_db"]), zero, zero)]
@@ -1177,12 +1183,25 @@ class _Way(NamedTuple):
     """[sample of the smearing, channel]"""
 
 
-def _prepare(w: Way, emitter: _Emitter, limit: float = 0.0) -> _Way:
+def _offsets(n: int, gauss: bool) -> Array:
+    """``n`` equally strong samples of a band, in units of its width (Gaussian: FWHM)."""
+    x = (np.arange(n) + 0.5) / n
+    if not gauss or n == 1:
+        return np.asarray(x - 0.5)
+    x = ndtri(x)
+    return np.asarray(x / x.std() / math.sqrt(8 * math.log(2)))
+
+
+def _prepare(w: Way, emitter: _Emitter, narrow: npt.NDArray[np.bool_], limit: float = 0.0) -> _Way:
+    """Used channels of a way; ``narrow`` = channels with a Gaussian line, the others are flat."""
     used = np.flatnonzero(w.gain > limit)
-    smear = w.smear[used]
-    n = int(np.clip(math.ceil(float(smear.max(initial=0.0)) / 0.4), 1, 9))
-    offsets = (np.arange(n) + 0.5) / n - 0.5
-    return _Way(emitter, used, w.gain[used], w.delay[used] + offsets[:, None] * smear)
+    smear = np.abs(w.smear[used])
+    line = narrow[used]
+    # a Gaussian reaches further than a flat band and needs more samples
+    longest = float((smear * np.where(line, 2, 1)).max(initial=0.0))
+    n = int(np.clip(math.ceil(longest / 0.4), 1, 9))
+    offsets = np.where(line, _offsets(n, True)[:, None], _offsets(n, False)[:, None])
+    return _Way(emitter, used, w.gain[used], w.delay[used] + offsets * smear)
 
 
 def _light(ways: list[_Way], when: Array, channels: int) -> Array:
@@ -1234,7 +1253,7 @@ class BenchResult:
         self._strongest: dict[Port, list[Way]] = {}
         for w in (*net.passages, *net.arrivals):
             self._strongest.setdefault(w.target, []).append(w)
-            self.inputs.setdefault(w.target, []).append(_prepare(w, emitters[w.source], 1e-9))
+            self.inputs.setdefault(w.target, []).append(self._ready(w))
         for w in net.others:
             self._strongest.setdefault(w.target, []).append(w)
         self.first = min((e.t[0] for e in emitters.values()), default=0.0)
@@ -1244,11 +1263,14 @@ class BenchResult:
         """Followed wavelengths [nm]."""
         return self.net.lines
 
+    def _ready(self, w: Way) -> _Way:
+        return _prepare(w, self.emitters[w.source], self.net.gaussian, 1e-9)
+
     def _ways(self, port: Port) -> list[_Way]:
         """Light arriving at a port; prepared at the first use."""
         if port not in self.inputs:
             ways = self._strongest.get(port, [])
-            self.inputs[port] = [_prepare(w, self.emitters[w.source], 1e-9) for w in ways]
+            self.inputs[port] = [self._ready(w) for w in ways]
         return self.inputs[port]
 
     def merge(self, x: Array) -> Array:
@@ -1411,7 +1433,8 @@ class BenchResult:
             and the other light [W], and the energy per period of all channels [J].
         """
         part = self.net.bench.parts[part_id]
-        delay = self.net.scatter(part, "a")[0][2] * x_m / max(part.length_m, 1e-9)
+        way = x_m / max(part.length_m, 1e-9)
+        delay, smear = (x * way for x in self.net.scatter(part, "a")[0][2:])
         share = float(_passed(part, np.array(x_m), port))
         spans = []
         for w in self.main_ways((part_id, port)):
@@ -1426,7 +1449,8 @@ class BenchResult:
         first, last = next((a, b) for a, b in _union(spans) if a <= spans[best][0] <= b)
         t = np.arange(first, last, max(0.2, (last - first) / 6000))
         late = [
-            w._replace(delays=w.delays + delay[w.channels]) for w in self._ways((part_id, port))
+            self._ready(w._replace(delay=w.delay + delay, smear=w.smear + smear))
+            for w in self._strongest.get((part_id, port), [])
         ]
         power = self.merge(_light(late, t + shot * self.period_ns, self.net.lam.size)) * share
         return t, power, self.energies((part_id, port), shot) * share
@@ -1680,7 +1704,7 @@ def _run_boas(
     shortest = float(n * dt)
     for w in net.arrivals:
         if w.target[0] in boas:
-            ready = _prepare(w, emitters[w.source])
+            ready = _prepare(w, emitters[w.source], net.gaussian)
             ways.setdefault(w.target, []).append(ready)
             if w.source[0] in boas:
                 shortest = min(shortest, float(ready.delays.min()))

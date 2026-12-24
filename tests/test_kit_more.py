@@ -17,7 +17,7 @@ from pulssim.follow import TRACK_PX, time_text
 from pulssim.layers import lasing, wanted
 from pulssim.measure import frequency_scan, scan_range
 from pulssim.model import SimParams
-from pulssim.power import inner_port, part_ways, port_power, pulse_numbers
+from pulssim.power import inner_port, kerr_warning, part_ways, port_power, pulse_numbers
 from pulssim.reels import CONNECTOR_DB, add_reel, join, reels_of, split
 from pulssim.reflect import meetings
 from pulssim.route import destinations, find_route, peak_after, pulse_of, side_ways
@@ -993,3 +993,82 @@ def test_scope_draws_live(qtbot: Any, tmp_path: Path, monkeypatch: pytest.Monkey
     assert curve.yData.max() == pytest.approx(1.0, abs=0.01)
     scope.live.setChecked(False)
     assert [curve.xData.size for curve, _x, _y in scope._curves] == whole
+
+
+def one_pulse(**line: Any) -> Bench:
+    """One pulse from a source with a 1-nm line through a long fiber."""
+    b = template("pulse", P)
+    b.generator.update(pulse_ns=2.0, rise_ns=0.3, fall_ns=0.3)
+    b.parts["source1"].values.update(width_nm=1.0)
+    b.parts["spool1"].values.update(length=50.0, glass="own", dispersion=17.0, slope=0.0, **line)
+    return b
+
+
+def rms_ns(t: Any, power: Any) -> float:
+    ok = np.isfinite(power)
+    t, power = t[ok], power[ok]
+    centre = (t * power).sum() / power.sum()
+    return float(np.sqrt(((t - centre) ** 2 * power).sum() / power.sum()))
+
+
+def test_dispersion_smears_a_line_like_a_gaussian() -> None:
+    wide = run_bench(one_pulse(), dt=0.02)
+    b = one_pulse()
+    b.parts["spool1"].values["dispersion"] = 0.0
+    narrow = run_bench(b, dt=0.02)
+    before, after = (
+        rms_ns(t, x[0]) for t, x in (r.signal("photodiode1", 0) for r in (narrow, wide))
+    )
+    # FWHM of the smearing = D·L·Δλ = 0.85 ns
+    assert np.sqrt(after**2 - before**2) == pytest.approx(0.85 / 2.3548, rel=0.03)
+    # the page "Along the fiber" shows the same width at the end of the fiber
+    t, power, _energy = wide.at_place("spool1", "a", 0, 50e3)
+    assert rms_ns(t, power[0]) == pytest.approx(after, rel=0.03)
+
+
+def test_negative_dispersion_takes_the_smearing_back() -> None:
+    b = one_pulse()
+    back = b.add("spool", 700, 100, length=8.5, glass="own", dispersion=-100.0, slope=0.0)
+    other = b.partner[("photodiode1", "a")]
+    b.disconnect(("photodiode1", "a"))
+    b.connect(other, (back.id, "a"))
+    b.connect((back.id, "b"), ("photodiode1", "a"))
+    way = next(w for w in Network(b).arrivals if w.target[0] == "photodiode1")
+    assert abs(way.smear[0]) < 0.01
+
+
+def test_kerr_warning_counts_the_power_in_the_fiber() -> None:
+    def text(mw: float, **line: Any) -> str:
+        b = one_pulse(**line)
+        b.parts["source1"].values["power_mw"] = mw
+        return kerr_warning(run_bench(b))
+
+    assert text(9.5) == ""
+    assert "20 mW" in text(20.0)
+    b = one_pulse()
+    b.parts["source1"].values["power_mw"] = 200.0
+    b.parts["spool1"].values["length"] = 0.5  # too short for the Kerr effect
+    assert kerr_warning(run_bench(b)) == ""
+
+
+def test_kerr_warning_behind_a_grating_counts_only_the_reflected_light() -> None:
+    b = Bench()
+    b.generator.update(template("pulse", P).generator)
+    source = b.add("source", 0, 0, power_mw=40.0)
+    turn = b.add("circulator", 100, 0, loss_db=0.0)
+    fbg = b.add("fbg", 200, 0, reflectivity=20.0)
+    line = b.add("spool", 300, 0, length=25.0)
+    diode = b.add("photodiode", 400, 0)
+    b.connect((source.id, "b"), (turn.id, "1"))
+    b.connect((turn.id, "2"), (fbg.id, "a"))
+    b.connect((turn.id, "3"), (line.id, "a"))
+    b.connect((line.id, "b"), (diode.id, "a"))
+    assert kerr_warning(run_bench(b)) == ""  # 8 of 40 mW
+    fbg.values["reflectivity"] = 50.0
+    assert "20 mW" in kerr_warning(run_bench(b))
+
+
+def test_kerr_warning_is_shown(qtbot: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    view = make_view(qtbot, tmp_path, monkeypatch)
+    assert kerr_warning(view.result)
+    assert "Kerr effect" in view.notes.text()

@@ -4,7 +4,8 @@ Die Oberfläche ist englisch, deshalb stehen die Namen der Schaltflächen hier k
 
 **Beta-Version:** Fehler sind möglich, Meldungen sind willkommen (*Help* > *Report a problem*). Nichtlineare Effekte in der
 Faser (Kerr, Raman, Brillouin) sind bisher nicht enthalten. Enthalten sind Dämpfung und Gruppendispersion, beide
-linear, und die Sättigung des BOA.
+linear, und die Sättigung des BOA. Ab 10 mW Spitzenleistung in einer Faser von mindestens 1 km erscheint unter der
+Zeichnung eine Warnung zum Kerr-Effekt.
 
 ## Bedienung
 

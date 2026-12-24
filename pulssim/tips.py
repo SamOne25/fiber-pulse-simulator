@@ -250,7 +250,7 @@ TIPS: dict[str, Tip] = {
     ),
     "n_g": Tip("Group index of the fiber at 1550 nm"),
     "dispersion": Tip(
-        "Chromatic dispersion D at 1550 nm (standard single-mode fiber: about 17)",
+        "Chromatic dispersion D at 1550 nm (SMF-28: typically about 17, data sheet at most 18)",
         "Group delay against 1550 nm: L·(D·Δλ + S·Δλ²/2). Longer wavelengths are slower.",
     ),
     "slope": Tip("Dispersion slope S (standard single-mode fiber: about 0.058)"),

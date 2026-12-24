@@ -133,7 +133,8 @@ Formulas and assumptions are in [docs/calculations.md](docs/calculations.md). Th
 
 - Power only, without the optical phase: no interference, no polarization, no Rayleigh scattering.
 - The fiber is linear: loss and group velocity dispersion only. Nonlinear effects such as Kerr effect, Raman and
-  Brillouin scattering are not included so far; they matter most at high peak power in long fibers.
+  Brillouin scattering are not included so far. The program shows a warning when the peak power in a fiber of 1 km or
+  more reaches 10 mW: from there on the Kerr effect can make the line wider and the real power lower.
 - The gain of the amplifier is homogeneous and comes from data sheet values at 900 mA. Gain, saturation and
   carrier lifetime at your pulse current are free parameters: fit them to your own measurement before you rely on
   absolute powers.

@@ -64,7 +64,14 @@ Power envelopes P(t) per grating wavelength plus one channel for the remaining A
   one from a BOA to a detector. The power is the peak behind the last BOA times the loss up to the place.
 - **Wavelengths**: those of gratings, sources and filters, plus 10 bins for the other light. If the other
   light can circulate, 120 bins are used; then the line width is limited by the bins.
-- **Dispersion inside a channel**: a rectangle of the width D·length·channel width, up to 9 steps.
+- **Dispersion inside a channel**: a line of a grating, source or filter is smeared with a Gaussian of the
+  FWHM D·length·line width, a bin of the other light with a rectangle of the width D·length·bin width, in up
+  to 9 steps. Fibers with negative D take the smearing back.
+- **Warning for the Kerr effect**: shown if the peak power at the entrance of a fiber of at least 1 km is 10 mW or
+  more in one direction (last drive pulse, all wavelengths). Behind a grating only the reflected light counts. The
+  effect itself is not calculated. The limit comes from a separate field simulation: 25 km standard fiber,
+  0.1 nm line and grating, 1.14 /(W km). There the extra loss at the grating was about 0.1 dB for one pass and
+  0.5 dB per round trip in a ring at 10 mW, 1.6 and 2.5 dB at 50 mW.
 - **Gratings**: reflect only the followed wavelengths, Gaussian in the wavelength distance. Other light
   passes without loss.
 - **Band-pass filter**: a Gaussian, or a flat band with vertical edges and 50 dB suppression outside. Real

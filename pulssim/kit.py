@@ -113,6 +113,7 @@ from pulssim.place_page import PlacePage
 from pulssim.power import (
     connection_energy,
     inner_port,
+    kerr_warning,
     part_ports,
     part_ways,
     port_power,
@@ -3036,7 +3037,9 @@ class KitView(QWidget):
         self.follow.setCurrentIndex(max(self.follow.findText(chosen), 0))
         self.follow.blockSignals(False)
         self._fill_track(r)
-        self.notes.setText(" ".join(r.net.notes))
+        warning = kerr_warning(r)
+        shown = [f"<b>{html.escape(warning)}</b>"] if warning else []
+        self.notes.setText(" ".join([*shown, *(html.escape(x) for x in r.net.notes)]))
         names = _unique_names([p for p in r.net.bench.parts.values() if p.kind in DETECTORS])
         for kind, box in (("osa", self.osa_choice), ("photodiode", self.pd_choice)):
             box.blockSignals(True)

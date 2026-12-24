@@ -6,13 +6,15 @@ from typing import NamedTuple
 
 import numpy as np
 
-from pulssim.bench import KINDS, BenchResult, Port
+from pulssim.bench import FIBERS, KINDS, BenchResult, Port
 from pulssim.model import Array, pulse_width
 
 __all__ = [
+    "KERR_W",
     "Passing",
     "Power",
     "connection_energy",
+    "kerr_warning",
     "part_ports",
     "part_ways",
     "port_power",
@@ -54,6 +56,35 @@ def _arriving(r: BenchResult, port: Port, shot: int) -> Power | None:
     power = np.nan_to_num(power)
     energy = r.merge(r.energies(port, shot)[:, None])[:, 0]
     return Power(power.max(axis=1), energy, float(power.sum(axis=0).max()))
+
+
+KERR_W = 10e-3
+"""Peak power in a long fiber from which the missing Kerr effect matters."""
+KERR_M = 1000.0
+"""Shorter fibers are left out: the Kerr effect grows with the length."""
+
+
+def kerr_warning(r: BenchResult) -> str:
+    """Hint if the pulses in a long fiber are strong enough for the Kerr effect; else empty.
+
+    What counts is the power that really runs in the fiber at its entrance, in each direction:
+    behind a grating that is only the reflected part.
+    """
+    strong = []
+    for part in r.net.bench.parts.values():
+        if part.kind in FIBERS and part.length_m >= KERR_M:
+            lights = (_arriving(r, (part.id, side), r.shots - 1) for side in "ab")
+            peak = max((x.whole_w for x in lights if x is not None), default=0.0)
+            if peak >= KERR_W:
+                strong.append(f"{part.title} {peak * 1e3:.0f} mW")
+    if not strong:
+        return ""
+    return (
+        f"Kerr effect: the peak power in the fiber is above {KERR_W * 1e3:.0f} mW "
+        f"({', '.join(strong)}). There the Kerr effect makes the laser line wider, and a narrow "
+        "grating or filter sends less light back. This is not calculated: the real power can be "
+        "lower and the line wider."
+    )
 
 
 class PulseNumbers(NamedTuple):
